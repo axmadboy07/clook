@@ -1,10 +1,8 @@
 process.on('warning', (warning) => {
-process.env.NODE_NO_WARNINGS = '1';
-  if (warning.name === 'DeprecationWarning') {
-    // Ignore deprecation warnings such as url.parse
-  } else {
-    console.warn(warning);
-  }
+    process.env.NODE_NO_WARNINGS = '1';
+    if (warning.name !== 'DeprecationWarning') {
+        console.warn(warning);
+    }
 });
 
 const express = require("express");
@@ -37,6 +35,65 @@ app.use(
     })
 );
 
+let dbInitPromise = null;
+const ensureDatabaseReady = async () => {
+    if (!sequelize.isDatabaseConfigured) {
+        const err = new Error(
+            "Database is not configured. Set DATABASE_URL or DB_HOST, DB_NAME, DB_USER, DB_PASSWORD."
+        );
+        err.statusCode = 503;
+        throw err;
+    }
+
+    if (!dbInitPromise) {
+        dbInitPromise = (async () => {
+            await sequelize.authenticate();
+            await sequelize.sync();
+            const userCount = await User.count().catch(() => 0);
+            if (userCount === 0) {
+                const seedAll = require("./seedAll");
+                await seedAll();
+            }
+        })().catch((err) => {
+            dbInitPromise = null;
+            throw err;
+        });
+    }
+
+    return dbInitPromise;
+};
+
+app.get("/", (req, res) => {
+    res.json({
+        status: "ok",
+        message: "Clook API is running",
+        databaseConfigured: sequelize.isDatabaseConfigured,
+        docs: "/api-docs",
+    });
+});
+
+app.get("/api/health", (req, res) => {
+    res.json({
+        status: "ok",
+        databaseConfigured: sequelize.isDatabaseConfigured,
+    });
+});
+
+app.use("/api", async (req, res, next) => {
+    if (require.main === module) {
+        return next();
+    }
+    try {
+        await ensureDatabaseReady();
+        return next();
+    } catch (error) {
+        return res.status(error.statusCode || 503).json({
+            error: "Database unavailable",
+            message: error.message,
+        });
+    }
+});
+
 app.use("/api", userRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", productRoutes);
@@ -52,11 +109,16 @@ app.use("/api", orderItemRoutes);
 app.use("/api", paymentRoutes);
 app.use("/api", addressRoutes);
 
-app.get("/", (req, res) => {
-    res.json({ status: "ok", message: "Clook API is running", docs: "/api-docs" });
-});
-
 setupSwagger(app);
+
+app.use((err, req, res, next) => {
+    console.error("Unhandled API error:", err);
+    if (res.headersSent) return next(err);
+    res.status(err.statusCode || 500).json({
+        error: "Internal Server Error",
+        message: err.message || "Unexpected server error",
+    });
+});
 
 const PORT = process.env.PORT || 5000;
 

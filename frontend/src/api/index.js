@@ -23,10 +23,24 @@ async function request(endpoint, options = {}) {
             headers,
         });
 
-        const data = await response.json().catch(() => null);
+        const contentType = response.headers.get("content-type") || "";
+        let data = null;
+
+        if (contentType.includes("application/json")) {
+            data = await response.json().catch(() => null);
+        } else {
+            const text = await response.text().catch(() => "");
+            if (!response.ok) {
+                throw new Error(text || `HTTP error! status: ${response.status}`);
+            }
+            if (text.trim().startsWith("<") || contentType.includes("text/html")) {
+                throw new Error("Backend API is unavailable in static preview");
+            }
+            data = text;
+        }
 
         if (!response.ok) {
-            throw new Error(data?.message || data?.error || `HTTP error! status: ${response.status}`);
+            throw new Error(data?.message || data?.error || (typeof data === "string" && data) || `HTTP error! status: ${response.status}`);
         }
 
         return data;

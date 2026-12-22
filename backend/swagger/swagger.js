@@ -13,7 +13,7 @@ const options = {
         servers: [
             {
                 url: "/api",
-                description: "Local API server",
+                description: "API server",
             },
         ],
     },
@@ -32,14 +32,32 @@ const options = {
         path.resolve(__dirname, "../routes/orderItemRoutes.js"),
         path.resolve(__dirname, "../routes/paymentRoutes.js"),
         path.resolve(__dirname, "../routes/addressRoutes.js"),
-        path.resolve(__dirname, "../routes/*.js"),
     ],
 };
 
-const swaggerSpec = swaggerJsdoc(options);
+let swaggerSpec = { openapi: "3.0.0", info: options.definition.info, paths: {} };
+try {
+    swaggerSpec = swaggerJsdoc(options);
+} catch (err) {
+    console.warn("Swagger spec initialization note:", err.message);
+}
+
+const swaggerUiOptions = process.env.VERCEL
+    ? {
+          customCssUrl:
+              "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css",
+          customJs: [
+              "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.js",
+              "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-standalone-preset.js",
+          ],
+      }
+    : {};
 
 const setupSwagger = (app) => {
-    app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+    app.get("/api-docs.json", (req, res) => {
+        res.json(swaggerSpec);
+    });
+    app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec, swaggerUiOptions));
 };
 
 module.exports = setupSwagger;
