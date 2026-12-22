@@ -52,6 +52,10 @@ app.use("/api", orderItemRoutes);
 app.use("/api", paymentRoutes);
 app.use("/api", addressRoutes);
 
+app.get("/", (req, res) => {
+    res.json({ status: "ok", message: "Clook API is running", docs: "/api-docs" });
+});
+
 setupSwagger(app);
 
 const PORT = process.env.PORT || 5000;
@@ -87,4 +91,8 @@ const startServer = async () => {
     });
 };
 
-startServer();
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = app;
