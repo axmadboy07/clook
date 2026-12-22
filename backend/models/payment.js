@@ -36,7 +36,9 @@ module.exports = (sequelize, DataTypes) => {
     );
 
     Payment.associate = (models) => {
-        Payment.belongsTo(models.Order, { foreignKey: "order_id", as: "order" });
+        Payment.belongsTo(models.Order, {
+            foreignKey: "order_id", as: "order"
+        });
     };
 
     return Payment;
